@@ -73,3 +73,37 @@ npm test
 ```
 
 Os testes usam Jest e Supertest e executam localmente sem serviços externos.
+
+## Testes de performance com k6
+
+Instale o [k6](https://grafana.com/docs/k6/latest/set-up/install-k6/) e inicie a API com `npm start`. Em outro terminal PowerShell, na pasta do projeto, execute:
+
+```powershell
+k6 run .\k6\fechado.js
+k6 run .\k6\aberto.js
+
+$runId = [guid]::NewGuid().ToString()
+k6 run -e TEST_RUN_ID=$runId .\k6\cadastro.js
+```
+
+O cenário fechado controla usuários virtuais com ramp-up, carga sustentada, ramp-down e think time. O cenário aberto controla a taxa de início de iterações; acompanhe `dropped_iterations` para verificar se a taxa foi sustentada. Os thresholds são exemplos e podem falhar quando a API simula degradação sob carga.
+
+Os cenários de consulta compartilham o fluxo de autenticação e a massa `k6/data/termos.json`. O token é gerado uma vez no `setup` e compartilhado entre os usuários virtuais; `/products` é público, portanto esse fluxo não valida a autorização. Para outra API ou credenciais, informe `BASE_URL`, `USER_EMAIL` e `USER_PASSWORD` com `-e`. O cenário de cadastro exige um `TEST_RUN_ID` novo por execução para gerar e-mails únicos.
+
+### Conceitos aplicados
+
+| Conceito | Onde é aplicado |
+|---|---|
+| Ramp-up e ramp-down | `stages` em [fechado.js](./k6/fechado.js) |
+| Think time | `sleep(1)` em [fechado.js](./k6/fechado.js) |
+| Checks | Validações em [fluxo.js](./k6/fluxo.js) e [cadastro.js](./k6/cadastro.js) |
+| Thresholds | Limites nos cenários [fechado](./k6/fechado.js), [aberto](./k6/aberto.js) e de [cadastro](./k6/cadastro.js) |
+| Geração dinâmica de dados únicos | E-mail gerado com identificador da execução, VU e iteração em [cadastro.js](./k6/cadastro.js) |
+| Reaproveitamento de dados | Token do login enviado na consulta em [fluxo.js](./k6/fluxo.js); a rota consultada é pública |
+| Variáveis de ambiente | `BASE_URL`, `USER_EMAIL` e `USER_PASSWORD` em [fluxo.js](./k6/fluxo.js); `BASE_URL` e `TEST_RUN_ID` em [cadastro.js](./k6/cadastro.js) |
+| SharedArray e massa externa | [termos.json](./k6/data/termos.json), carregado em [fluxo.js](./k6/fluxo.js) |
+| Setup | Login em [fluxo.js](./k6/fluxo.js) |
+| Métricas customizadas | `erros_produtos` e `duracao_produtos` em [fluxo.js](./k6/fluxo.js) |
+| Modelo fechado | Quantidade de VUs controlada em [fechado.js](./k6/fechado.js) |
+| Modelo aberto | Taxa de 10 iterações por segundo em [aberto.js](./k6/aberto.js) |
+| Modularização | Os cenários de consulta reutilizam [fluxo.js](./k6/fluxo.js) |
